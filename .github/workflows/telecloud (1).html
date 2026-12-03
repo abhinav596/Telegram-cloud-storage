@@ -1,0 +1,374 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>TeleCloud</title>
+<style>
+:root{--bg:#f5f7fa;--card:#fff;--tx:#18202b;--mu:#6b7785;--ac:#2a8bf2;--bd:#e2e7ee;--dg:#e5484d;color-scheme:light}
+@media(prefers-color-scheme:dark){:root{--bg:#0f141a;--card:#18202a;--tx:#e8edf3;--mu:#8b97a5;--bd:#27313d;color-scheme:dark}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:15px system-ui,sans-serif;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+.wrap{max-width:820px;margin:0 auto;padding:16px}
+h1{font-size:20px;margin:0}
+header{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:14px}
+button{background:var(--ac);color:#fff;border:0;border-radius:8px;padding:9px 14px;font:inherit;cursor:pointer}
+button.g{background:transparent;color:var(--tx);border:1px solid var(--bd)}
+button.d{background:transparent;color:var(--dg);border:1px solid var(--bd)}
+button.s{padding:5px 9px;font-size:13px}
+input{width:100%;padding:10px;border:1px solid var(--bd);border-radius:8px;background:var(--bg);color:var(--tx);font:inherit;margin:4px 0 12px}
+label{font-size:13px;color:var(--mu)}
+.bar{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}
+.crumbs{color:var(--mu);margin:8px 0;overflow-x:auto;white-space:nowrap}
+.crumbs a{color:var(--ac);cursor:pointer}
+.row{display:flex;align-items:center;gap:10px;padding:10px 4px;border-bottom:1px solid var(--bd)}
+.row:last-child{border:0}
+.nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer}
+.mu{color:var(--mu);font-size:12px}
+.acts{display:flex;gap:6px}
+.ic{font-size:20px}
+.drop{outline:2px dashed var(--ac);outline-offset:-6px}
+#toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--tx);color:var(--bg);padding:10px 16px;border-radius:10px;max-width:90%;display:none;z-index:9}
+.prog{height:4px;background:var(--bd);border-radius:4px;margin-top:6px;overflow:hidden}
+.prog i{display:block;height:100%;background:var(--ac);width:0}
+.hide{display:none!important}
+ol{padding-left:18px;color:var(--mu);font-size:13px;line-height:1.6}
+#pv{position:fixed;inset:0;background:rgba(0,0,0,.92);z-index:8;display:flex;flex-direction:column;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom);color:#fff}
+#pv .hd{display:flex;align-items:center;gap:8px;padding:10px 12px}
+#pv .hd b{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
+#pv button{background:rgba(255,255,255,.15);color:#fff;border:0}
+#pvbody{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;padding:0 8px 8px}
+#pvbody img,#pvbody video{max-width:100%;max-height:100%;object-fit:contain}
+#pvbody iframe{width:100%;height:100%;border:0;background:#fff;border-radius:8px}
+#pvbody pre{width:100%;height:100%;margin:0;overflow:auto;background:#111;color:#ddd;padding:12px;border-radius:8px;white-space:pre-wrap;word-break:break-word;font-size:13px}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header><h1>☁️ TeleCloud</h1><button class="g s hide" id="out">Disconnect</button></header>
+
+<div id="login" class="card hide">
+<label>Bot token</label><input id="tok" placeholder="123456:ABC-DEF…" autocomplete="off">
+<label>Chat / channel ID</label><input id="chat" placeholder="-1001234567890" autocomplete="off">
+<label>Download proxy URL (optional, only if downloads fail)</label><input id="px" placeholder="https://your-worker.workers.dev" autocomplete="off">
+<label style="display:flex;gap:8px;align-items:center;margin-bottom:14px;font-size:14px;color:var(--tx)"><input type="checkbox" id="rm" checked style="width:auto;margin:0"> Remember me on this device</label>
+<button id="go">Connect</button>
+<ol>
+<li>In Telegram, message @BotFather → /newbot → copy the token.</li>
+<li>Create a private channel and add your bot as an admin (allow post, delete and pin messages).</li>
+<li>Get the channel ID (it starts with -100) — e.g. forward a channel post to @RawDataBot.</li>
+</ol>
+<div class="mu">Your token stays in this browser only. Enter the same two values on any other device to see the same files.</div>
+</div>
+
+<div id="app" class="hide">
+<div class="bar">
+<button id="nf">＋ New folder</button>
+<button id="up">⬆ Upload</button>
+<button class="g" id="rf">⟳ Refresh</button>
+<input type="file" id="fi" multiple class="hide">
+</div>
+<div class="crumbs" id="crumbs"></div>
+<div class="card" id="list"></div>
+<div id="uploads"></div>
+</div>
+</div>
+<div id="pv" class="hide"><div class="hd"><b id="pvt"></b><button id="pvp">‹</button><button id="pvn">›</button><button id="pvd">Get</button><button id="pvx">✕</button></div><div id="pvbody"></div></div>
+<div id="toast"></div>
+
+<script>
+const $=s=>document.querySelector(s);
+const CH=19*1024*1024;
+let cfg=null,idx=null,idxMsg=null,cur='root';
+try{cfg=JSON.parse(localStorage.getItem('tgcloud')||sessionStorage.getItem('tgcloud')||'null')}catch(e){}
+const api=m=>`https://api.telegram.org/bot${cfg.token}/${m}`;
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const uid=()=>Math.random().toString(36).slice(2,10)+Date.now().toString(36);
+const fmt=b=>b<1024?b+' B':b<1048576?(b/1024).toFixed(1)+' KB':b<1073741824?(b/1048576).toFixed(1)+' MB':(b/1073741824).toFixed(2)+' GB';
+let tt;function toast(t,ms=3000){const e=$('#toast');e.textContent=t;e.style.display='block';clearTimeout(tt);if(ms)tt=setTimeout(()=>e.style.display='none',ms)}
+
+async function call(m,o){
+  const r=await fetch(api(m),{method:'POST',body:new URLSearchParams(o)});
+  const j=await r.json();if(!j.ok)throw new Error(j.description);return j.result;
+}
+function sendDoc(blob,name,onp){
+  return new Promise((res,rej)=>{
+    const fd=new FormData();fd.append('chat_id',cfg.chat);fd.append('document',blob,name);
+    const x=new XMLHttpRequest();x.open('POST',api('sendDocument'));
+    x.upload.onprogress=e=>onp&&onp(e.loaded);
+    x.onload=()=>{try{const j=JSON.parse(x.responseText);j.ok?res(j.result):rej(new Error(j.description))}catch(e){rej(e)}};
+    x.onerror=()=>rej(new Error('Network error'));x.send(fd);
+  });
+}
+const fileUrl=p=>(cfg.proxy?cfg.proxy.replace(/\/$/,''):'https://api.telegram.org')+`/file/bot${cfg.token}/${p}`;
+async function getBlob(fid){
+  const f=await call('getFile',{file_id:fid});
+  const r=await fetch(fileUrl(f.file_path));
+  if(!r.ok)throw new Error('Download failed');return r.blob();
+}
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+async function pack(o){
+  const st=new Blob([JSON.stringify(o)]).stream().pipeThrough(new CompressionStream('gzip'));
+  const b=new Uint8Array(await new Response(st).arrayBuffer());let bin='';
+  for(let i=0;i<b.length;i+=8192)bin+=String.fromCharCode.apply(null,b.subarray(i,i+8192));
+  return btoa(bin);
+}
+async function unpack(t){
+  const b=Uint8Array.from(atob(t),c=>c.charCodeAt(0));
+  const st=new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'));
+  return JSON.parse(await new Response(st).text());
+}
+let parts=[];
+async function editOrSend(id,text){
+  if(id){
+    try{await call('editMessageText',{chat_id:cfg.chat,message_id:id,text});return id}
+    catch(e){if(/not modified/i.test(e.message))return id;if(!/not found|can't be edited/i.test(e.message))throw e}
+  }
+  return (await call('sendMessage',{chat_id:cfg.chat,text,disable_notification:true})).message_id;
+}
+async function saveIndex(){
+  const pcs=(await pack(idx)).match(/[\s\S]{1,4000}/g);const ids=[];
+  for(let i=0;i<pcs.length;i++)ids.push(await editOrSend(parts[i],pcs[i]));
+  for(const x of parts.slice(pcs.length)){try{await call('deleteMessage',{chat_id:cfg.chat,message_id:x})}catch(e){}}
+  parts=ids;
+  const h=await editOrSend(idxMsg,'TCLOUD1 '+JSON.stringify(ids));
+  if(h!==idxMsg)await call('pinChatMessage',{chat_id:cfg.chat,message_id:h,disable_notification:true});
+  idxMsg=h;
+}
+async function loadIndex(){
+  toast('Loading…',0);
+  const p=(await call('getChat',{chat_id:cfg.chat})).pinned_message;
+  idx=null;parts=[];idxMsg=null;let note='';
+  if(p&&p.text&&p.text.startsWith('TCLOUD1 ')){
+    const ids=JSON.parse(p.text.slice(8));let t='';
+    for(const id of ids){
+      const r=await call('forwardMessage',{chat_id:cfg.chat,from_chat_id:cfg.chat,message_id:id,disable_notification:true});
+      t+=r.text;try{await call('deleteMessage',{chat_id:cfg.chat,message_id:r.message_id})}catch(e){}
+    }
+    idx=await unpack(t);idxMsg=p.message_id;parts=ids;
+  }else{
+    idx={folders:{},files:{}};
+    if(p&&p.document)note='Index from the old version can’t be read, so a fresh one was started.';
+    await saveIndex();
+  }
+  if(note)toast(note,8000);else $('#toast').style.display='none';
+}
+
+function path(id){const a=[];while(id&&id!=='root'){const f=idx.folders[id];if(!f)break;a.unshift([id,f.name]);id=f.parent}return a}
+function render(){
+  if(cur!=='root'&&!idx.folders[cur])cur='root';
+  $('#crumbs').innerHTML=['<a data-f="root">Home</a>',...path(cur).map(([i,n])=>`<a data-f="${i}">${esc(n)}</a>`)].join(' / ');
+  const fo=Object.entries(idx.folders).filter(([,f])=>f.parent===cur).sort((a,b)=>a[1].name.localeCompare(b[1].name));
+  const fi=Object.entries(idx.files).filter(([,f])=>f.folder===cur).sort((a,b)=>a[1].name.localeCompare(b[1].name));
+  let h='';
+  for(const [id,f] of fo)h+=`<div class="row"><span class="ic">📁</span><span class="nm" data-open="${id}">${esc(f.name)}</span><div class="acts"><button class="g s" data-ren="f:${id}">Rename</button><button class="d s" data-del="f:${id}">Delete</button></div></div>`;
+  for(const [id,f] of fi)h+=`<div class="row"><span class="ic">📄</span><span class="nm" ${kind(f)?'data-pv':'data-dl'}="${id}">${esc(f.name)}<div class="mu">${fmt(f.size)} · ${new Date(f.date).toLocaleDateString()}</div></span><div class="acts">${kind(f)?`<button class="g s" data-pv="${id}">View</button>`:''}<button class="s" data-dl="${id}">Get</button><button class="g s" data-ren="x:${id}">Rename</button><button class="d s" data-del="x:${id}">Delete</button></div></div>`;
+  $('#list').innerHTML=h||'<div class="mu" style="padding:20px;text-align:center">This folder is empty. Upload files or drop them here.</div>';
+}
+
+$('#crumbs').onclick=e=>{const f=e.target.dataset.f;if(f){cur=f;render()}};
+$('#list').onclick=async e=>{
+  const t=e.target.closest('[data-open],[data-dl],[data-pv],[data-ren],[data-del]');if(!t)return;const d=t.dataset;
+  try{
+    if(d.open){cur=d.open;render()}
+    else if(d.pv)preview(d.pv);
+    else if(d.dl)await download(d.dl);
+    else if(d.ren)await rename(d.ren);
+    else if(d.del)await del(d.del);
+  }catch(err){toast('Error: '+err.message,5000)}
+};
+
+$('#nf').onclick=async()=>{
+  const n=prompt('Folder name');if(!n||!n.trim())return;
+  idx.folders[uid()]={name:n.trim(),parent:cur};render();
+  try{await saveIndex();toast('Folder created')}catch(e){toast('Error: '+e.message,5000)}
+};
+async function rename(k){
+  const [t,id]=k.split(':');const o=t==='f'?idx.folders[id]:idx.files[id];
+  const n=prompt('New name',o.name);if(!n||!n.trim())return;
+  o.name=n.trim();render();await saveIndex();
+}
+async function del(k){
+  const [t,id]=k.split(':');
+  if(!confirm(t==='f'?'Delete this folder and everything inside it?':'Delete this file?'))return;
+  toast('Deleting…',0);
+  let fids=[],files=[];
+  if(t==='f'){
+    const set=new Set([id]);let ch=true;
+    while(ch){ch=false;for(const [i,f] of Object.entries(idx.folders))if(!set.has(i)&&set.has(f.parent)){set.add(i);ch=true}}
+    fids=[...set];files=Object.keys(idx.files).filter(i=>set.has(idx.files[i].folder));
+  }else files=[id];
+  for(const i of files){
+    for(const c of idx.files[i].chunks){try{await call('deleteMessage',{chat_id:cfg.chat,message_id:c.m})}catch(e){}}
+    delete idx.files[i];
+  }
+  fids.forEach(i=>delete idx.folders[i]);
+  render();await saveIndex();toast('Deleted');
+}
+const ext=n=>(n.split('.').pop()||'').toLowerCase();
+const MIME={pdf:'application/pdf',svg:'image/svg+xml',mov:'video/quicktime',mp3:'audio/mpeg',m4a:'audio/mp4',mkv:'video/x-matroska'};
+function kind(f){
+  const e=ext(f.name),t=f.type||'';
+  if(t.startsWith('image/')||/^(jpe?g|png|gif|webp|bmp|svg|avif)$/.test(e))return'img';
+  if(t.startsWith('video/')||/^(mp4|webm|mov|m4v|ogv)$/.test(e))return'vid';
+  if(t.startsWith('audio/')||/^(mp3|wav|ogg|m4a|flac|aac)$/.test(e))return'aud';
+  if(t==='application/pdf'||e==='pdf')return'pdf';
+  if(t.startsWith('text/')||/^(txt|md|json|csv|log|js|css|html|xml|yml|yaml|py)$/.test(e))return'txt';
+  return null;
+}
+let pvList=[],pvCur=null,pvUrl=null;
+function pvClear(){if(pvUrl&&pvUrl.startsWith('blob:'))URL.revokeObjectURL(pvUrl);pvUrl=null;$('#pvbody').innerHTML=''}
+function preview(id){
+  const f=idx.files[id];
+  pvList=Object.entries(idx.files).filter(([,x])=>x.folder===f.folder&&kind(x)).sort((a,b)=>a[1].name.localeCompare(b[1].name)).map(x=>x[0]);
+  openPv(id);
+}
+async function openPv(id){
+  const f=idx.files[id],k=kind(f),box=$('#pvbody');
+  pvClear();pvCur=id;$('#pv').classList.remove('hide');$('#pvt').textContent=f.name;
+  const i=pvList.indexOf(id);$('#pvp').style.visibility=i>0?'visible':'hidden';$('#pvn').style.visibility=i<pvList.length-1?'visible':'hidden';
+  box.innerHTML='<div class="mu">Loading…</div>';
+  try{
+    let url,text,pdfBlob=null;
+    try{
+      const bl=[];
+      for(let j=0;j<f.chunks.length;j++){
+        box.innerHTML=`<div class="mu">Loading${f.chunks.length>1?` part ${j+1}/${f.chunks.length}`:''}…</div>`;
+        bl.push(await getBlob(f.chunks[j].f));
+      }
+      const b=new Blob(bl,{type:f.type||MIME[ext(f.name)]||''});
+      if(k==='txt')text=(await b.slice(0,300000).text());else if(k==='pdf')pdfBlob=b;else url=URL.createObjectURL(b);
+    }catch(e){
+      if(!(e instanceof TypeError))throw e;
+      if(k==='txt'||f.chunks.length>1)throw new Error('Preview of this file needs a download proxy (see the login screen). You can still use Get.');
+      url=fileUrl((await call('getFile',{file_id:f.chunks[0].f})).file_path);
+    }
+    if(pvCur!==id||$('#pv').classList.contains('hide')){if(url&&url.startsWith('blob:'))URL.revokeObjectURL(url);return}
+    if(pdfBlob){
+      try{await renderPdf(pdfBlob,box,id);return}
+      catch(e){if(pvCur!==id)return;url=URL.createObjectURL(pdfBlob)}
+    }
+    pvUrl=url||null;box.innerHTML='';
+    let el;
+    if(k==='img'){el=document.createElement('img');el.src=url;el.alt=f.name}
+    else if(k==='vid'||k==='aud'){el=document.createElement(k==='vid'?'video':'audio');el.controls=true;el.playsInline=true;el.src=url;if(k==='aud')el.style.width='100%'}
+    else if(k==='pdf'){el=document.createElement('iframe');el.src=url}
+    else{el=document.createElement('pre');el.textContent=text}
+    el.onerror=()=>{box.innerHTML='<div class="mu">Can’t preview this file in your browser. Use Get to download it.</div>'};
+    box.appendChild(el);
+  }catch(e){if(pvCur===id)box.innerHTML=`<div class="mu">${esc(e.message)}</div>`}
+}
+let pdfLib=null;
+async function loadPdfJs(){
+  if(pdfLib)return pdfLib;
+  const base='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/';
+  await new Promise((res,rej)=>{const sc=document.createElement('script');sc.src=base+'pdf.min.js';sc.onload=res;sc.onerror=()=>rej(new Error('PDF viewer failed to load'));document.head.appendChild(sc)});
+  const w=await (await fetch(base+'pdf.worker.min.js')).text();
+  window.pdfjsLib.GlobalWorkerOptions.workerSrc=URL.createObjectURL(new Blob([w],{type:'text/javascript'}));
+  return pdfLib=window.pdfjsLib;
+}
+async function renderPdf(blob,box,id){
+  box.innerHTML='<div class="mu">Loading PDF viewer…</div>';
+  const lib=await loadPdfJs();
+  const doc=await lib.getDocument({data:new Uint8Array(await blob.arrayBuffer())}).promise;
+  if(pvCur!==id)return;
+  box.innerHTML='';
+  const wrap=document.createElement('div');
+  wrap.style.cssText='width:100%;height:100%;overflow:auto;-webkit-overflow-scrolling:touch';
+  box.appendChild(wrap);
+  for(let n=1;n<=doc.numPages;n++){
+    if(pvCur!==id)return;
+    const pg=await doc.getPage(n),v1=pg.getViewport({scale:1});
+    const sc=(wrap.clientWidth/v1.width)*Math.min(window.devicePixelRatio||1,2),vp=pg.getViewport({scale:sc});
+    const c=document.createElement('canvas');c.width=vp.width;c.height=vp.height;
+    c.style.cssText='width:100%;height:auto;display:block;background:#fff;margin-bottom:8px;border-radius:4px';
+    wrap.appendChild(c);
+    await pg.render({canvasContext:c.getContext('2d'),viewport:vp}).promise;
+  }
+}
+function pvStep(d){const i=pvList.indexOf(pvCur)+d;if(i>=0&&i<pvList.length)openPv(pvList[i])}
+function pvClose(){$('#pv').classList.add('hide');pvCur=null;pvClear()}
+$('#pvx').onclick=pvClose;$('#pvp').onclick=()=>pvStep(-1);$('#pvn').onclick=()=>pvStep(1);
+$('#pvd').onclick=()=>pvCur&&download(pvCur).catch(e=>toast('Error: '+e.message,5000));
+document.addEventListener('keydown',e=>{if($('#pv').classList.contains('hide'))return;if(e.key==='Escape')pvClose();else if(e.key==='ArrowLeft')pvStep(-1);else if(e.key==='ArrowRight')pvStep(1)});
+async function download(id){
+  const f=idx.files[id];const bl=[];
+  try{
+    for(let i=0;i<f.chunks.length;i++){
+      toast(`Downloading ${f.name} (${i+1}/${f.chunks.length})…`,0);
+      bl.push(await getBlob(f.chunks[i].f));
+    }
+  }catch(e){
+    if(!(e instanceof TypeError))throw e;
+    toast('Opening direct download link…',4000);
+    for(const c of f.chunks){
+      const fl=await call('getFile',{file_id:c.f});
+      const a=document.createElement('a');a.href=fileUrl(fl.file_path);a.target='_blank';a.rel='noopener';a.download=f.name;
+      document.body.appendChild(a);a.click();a.remove();await sleep(500);
+    }
+    if(f.chunks.length>1)toast('This file has several parts. Set a download proxy to join them automatically.',8000);
+    return;
+  }
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(bl,{type:f.type||'application/octet-stream'}));
+  a.download=f.name;document.body.appendChild(a);a.click();a.remove();
+  setTimeout(()=>URL.revokeObjectURL(a.href),60000);toast('Download ready');
+}
+
+async function uploadFiles(list){
+  const folder=cur;let ok=0;
+  for(const file of list){
+    const box=document.createElement('div');box.className='card';box.style.marginTop='8px';
+    box.innerHTML=`<div>${esc(file.name)} <span class="mu">${fmt(file.size)}</span></div><div class="prog"><i></i></div>`;
+    $('#uploads').appendChild(box);const bar=box.querySelector('i');
+    try{
+      var sent=[];const n=Math.max(1,Math.ceil(file.size/CH)),chunks=[];let done=0;
+      for(let i=0;i<n;i++){
+        const blob=file.slice(i*CH,(i+1)*CH);
+        const nm=n>1?`${file.name}.part${i+1}`:file.name;
+        const r=await sendDoc(blob,nm,l=>{bar.style.width=Math.min(100,(done+l)/Math.max(1,file.size)*100)+'%'});
+        const d=r.document||r.video||r.audio||r.animation||r.voice||r.video_note;
+        if(!d)throw new Error('Telegram did not return a file id');
+        done+=blob.size;chunks.push({f:d.file_id,m:r.message_id});sent.push(r.message_id);
+      }
+      idx.files[uid()]={name:file.name,size:file.size,type:file.type,folder,chunks,date:Date.now()};
+      await saveIndex();ok++;box.remove();render();
+    }catch(e){for(const m of (typeof sent!=='undefined'?sent:[])){try{await call('deleteMessage',{chat_id:cfg.chat,message_id:m})}catch(_){}}box.innerHTML=`<span style="color:var(--dg)">${esc(file.name)}: ${esc(e.message)}</span>`}
+  }
+  if(ok)toast(`Uploaded ${ok} file${ok>1?'s':''}`);
+}
+$('#up').onclick=()=>$('#fi').click();
+$('#fi').onchange=e=>{uploadFiles([...e.target.files]);e.target.value=''};
+$('#rf').onclick=async()=>{try{await loadIndex();render()}catch(e){toast('Error: '+e.message,5000)}};
+const dz=$('#app');
+['dragover','dragenter'].forEach(ev=>dz.addEventListener(ev,e=>{e.preventDefault();dz.classList.add('drop')}));
+['dragleave','drop'].forEach(ev=>dz.addEventListener(ev,e=>{e.preventDefault();dz.classList.remove('drop')}));
+dz.addEventListener('drop',e=>{if(e.dataTransfer.files.length)uploadFiles([...e.dataTransfer.files])});
+
+function saveCfg(){
+  try{localStorage.removeItem('tgcloud');sessionStorage.removeItem('tgcloud');
+  (cfg.rm?localStorage:sessionStorage).setItem('tgcloud',JSON.stringify(cfg))}catch(e){}
+}
+function fillLogin(){
+  $('#tok').value=cfg?cfg.token:'';$('#chat').value=cfg?cfg.chat:'';
+  $('#px').value=cfg&&cfg.proxy||'';$('#rm').checked=!cfg||cfg.rm!==false;
+}
+async function start(){
+  $('#login').classList.add('hide');
+  try{
+    await loadIndex();
+    $('#app').classList.remove('hide');$('#out').classList.remove('hide');render();
+  }catch(e){
+    toast('Could not connect: '+e.message,8000);fillLogin();$('#login').classList.remove('hide');
+  }
+}
+$('#go').onclick=()=>{
+  const token=$('#tok').value.trim(),chat=$('#chat').value.trim();
+  if(!token||!chat)return toast('Enter both values');
+  cfg={token,chat,proxy:$('#px').value.trim(),rm:$('#rm').checked};saveCfg();start();
+};
+$('#out').onclick=()=>{try{localStorage.removeItem('tgcloud');sessionStorage.removeItem('tgcloud')}catch(e){}location.reload()};
+cfg?start():$('#login').classList.remove('hide');
+</script>
+</body>
+</html>
